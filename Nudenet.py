@@ -113,8 +113,9 @@ def postprocess(output, resize_factor, pad_left, pad_top, min_score):
             x, y, w, h = outputs[i][0], outputs[i][1], outputs[i][2], outputs[i][3]
             left = int(round((x - w * 0.5 - pad_left) * resize_factor))
             top = int(round((y - h * 0.5 - pad_top) * resize_factor))
-            width = int(round(w * resize_factor))
-            height = int(round(h * resize_factor))
+            width = int(round(w * resize_factor)) + min(left, 0)
+            height = int(round(h * resize_factor)) + min(top, 0)
+            left, top = max(left, 0), max(top, 0)
             class_ids.append(class_id)
             scores.append(max_score)
             boxes.append([left, top, width, height])
