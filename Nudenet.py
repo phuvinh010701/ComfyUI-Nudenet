@@ -194,8 +194,8 @@ def nudenet_execute(
                 image[y : y + h, x : x + w] = cv2.GaussianBlur(area, (h, h), 0)
             elif censor_method == "image":
                 pasty = cv2.resize(overlay_image, (w, h))
-                alpha_mask = cv2.resize(alpha_mask, (w, h))
-                image = overlay(image, pasty, alpha_mask, x, y, overlay_strength)
+                pasty_mask = cv2.resize(alpha_mask, (w, h))
+                image = overlay(image, pasty, pasty_mask, x, y, overlay_strength)
             
         output_images.append(torch.from_numpy(image).unsqueeze(0))
 
