@@ -148,6 +148,7 @@ def nudenet_execute(
 
     batch_size = input_images.shape[0]
     output_images = []
+    output_masks = []
 
     if censor_method == "image":
         assert overlay_image is not None, "overlay_image must be provided"
@@ -170,6 +171,7 @@ def nudenet_execute(
         )
         detections = postprocess(outputs, resize_factor, pad_left, pad_top, min_score)
         censored = [d for d in detections if d.get("id") not in filtered_labels]
+        mask = np.zeros(image.shape[:2], dtype=np.float32)
     
         if block_count_scaling == "fixed":
             scaled_blocks = blocks
@@ -177,6 +179,7 @@ def nudenet_execute(
         for d in censored:        
             box = d["box"]
             x, y, w, h = box[0], box[1], box[2], box[3]
+            mask[max(y, 0) : y + h, max(x, 0) : x + w] = 1.0
             area = image[y : y + h, x : x + w]
             
             if block_count_scaling != "fixed":
@@ -198,8 +201,9 @@ def nudenet_execute(
                 image = overlay(image, pasty, alpha_mask, x, y, overlay_strength)
             
         output_images.append(torch.from_numpy(image).unsqueeze(0))
+        output_masks.append(torch.from_numpy(mask).unsqueeze(0))
 
-    return torch.cat(output_images, dim=0)
+    return torch.cat(output_images, dim=0), torch.cat(output_masks, dim=0)
 
 
 class ApplyNudenet:
@@ -228,7 +232,8 @@ class ApplyNudenet:
             },
         }
 
-    RETURN_TYPES = ("IMAGE",)
+    RETURN_TYPES = ("IMAGE", "MASK")
+    RETURN_NAMES = ("IMAGE", "censor_mask")
     FUNCTION = "apply_nudenet"
     CATEGORY = "Nudenet"
 
@@ -245,7 +250,7 @@ class ApplyNudenet:
         overlay_strength: float = 1.0,
         alpha_mask: torch.Tensor = None,
     ):  
-        output_image = nudenet_execute(
+        output_image, censor_mask = nudenet_execute(
             nudenet_model=nudenet_model,
             input_images=image,
             censor_method=censor_method,
@@ -257,7 +262,7 @@ class ApplyNudenet:
             overlay_strength=overlay_strength,
             alpha_mask=alpha_mask,
         )
-        return (output_image,)
+        return (output_image, censor_mask)
 
 
 class FilteredLabel:

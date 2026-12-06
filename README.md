@@ -76,6 +76,7 @@ Applies NSFW content filtering to images.
 - Outputs:
 
     IMAGE: Processed image with applied filtering
+    censor_mask: Mask of the censored regions (1.0 inside censored boxes, 0.0 elsewhere)
 
 ## Usage Example
 Using example workflow from ./example/nudenet_base_example.json
