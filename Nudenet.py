@@ -192,7 +192,7 @@ def nudenet_execute(
             elif censor_method == "blur":
                 image[y : y + h, x : x + w] = cv2.blur(area, (scaled_blocks, scaled_blocks))
             elif censor_method == "gaussian_blur":
-                image[y : y + h, x : x + w] = cv2.GaussianBlur(area, (h, h), 0)
+                image[y : y + h, x : x + w] = cv2.GaussianBlur(area, (h | 1, h | 1), 0)
             elif censor_method == "image":
                 pasty = cv2.resize(overlay_image, (w, h))
                 pasty_mask = cv2.resize(alpha_mask, (w, h))
