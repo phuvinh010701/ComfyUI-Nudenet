@@ -64,7 +64,7 @@ def overlay(background, foreground, alpha_mask, x_offset=None, y_offset=None, ov
     fg_y = max(0, -y_offset)
 
     foreground = foreground[fg_y : fg_y + h, fg_x : fg_x + w]
-    background_subsection = background[bg_y : bg_y + h, bg_x : bg_x + w]
+    background_subsection = background[bg_y : bg_y + h, bg_x : bg_x + w, :3]
 
     foreground_colors = foreground[:, :, :3]
     alpha_mask = alpha_mask[fg_y : fg_y + h, fg_x : fg_x + w, np.newaxis]
@@ -73,6 +73,6 @@ def overlay(background, foreground, alpha_mask, x_offset=None, y_offset=None, ov
         alpha_mask * overlay_strength
     ) + foreground_colors * ((1 - alpha_mask) * overlay_strength)
 
-    background[bg_y : bg_y + h, bg_x : bg_x + w] = composite
+    background[bg_y : bg_y + h, bg_x : bg_x + w, :3] = composite
 
     return background

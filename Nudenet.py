@@ -162,7 +162,7 @@ def nudenet_execute(
         assert overlay_image.dim() == 4, "overlay_image must be a 4D tensor"
 
         overlay_image = overlay_image[0].cpu().numpy()
-        alpha_mask = alpha_mask.reshape((alpha_mask.shape[-2], alpha_mask.shape[-1])).cpu().numpy()
+        alpha_mask = alpha_mask.reshape((-1, *alpha_mask.shape[-2:]))[0].cpu().numpy()
 
     
     for i in range(batch_size):
@@ -182,6 +182,8 @@ def nudenet_execute(
             x, y, w, h = box[0], box[1], box[2], box[3]
             mask[max(y, 0) : y + h, max(x, 0) : x + w] = 1.0
             area = image[y : y + h, x : x + w]
+            if area.size == 0:  # box starts past the right or bottom edge
+                continue
             
             scaled_blocks = blocks
             if block_count_scaling != "fixed" and censor_method == "pixelate":
