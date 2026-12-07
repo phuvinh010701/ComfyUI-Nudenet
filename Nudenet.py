@@ -99,7 +99,7 @@ def read_image(img, target_size=320):
     return image_data, resize_factor, pad_left, pad_top
 
 
-def postprocess(output, resize_factor, pad_left, pad_top, min_score):
+def postprocess(output, resize_factor, pad_left, pad_top, min_score, filtered_labels):
     outputs = np.transpose(np.squeeze(output[0]))
     rows = outputs.shape[0]
     boxes = []
@@ -108,8 +108,9 @@ def postprocess(output, resize_factor, pad_left, pad_top, min_score):
     for i in range(rows):
         classes_scores = outputs[i][4:]
         max_score = np.amax(classes_scores)
-        if max_score >= min_score:
-            class_id = np.argmax(classes_scores)
+        class_id = np.argmax(classes_scores)
+        # drop switched-off labels before NMS, so they cannot suppress an overlapping censored box
+        if max_score >= min_score and class_id not in filtered_labels:
             x, y, w, h = outputs[i][0], outputs[i][1], outputs[i][2], outputs[i][3]
             left = int(round((x - w * 0.5 - pad_left) * resize_factor))
             top = int(round((y - h * 0.5 - pad_top) * resize_factor))
@@ -174,8 +175,7 @@ def nudenet_execute(
         outputs = nudenet_model["session"].run(
             None, {nudenet_model["input_name"]: preprocessed_image}
         )
-        detections = postprocess(outputs, resize_factor, pad_left, pad_top, min_score)
-        censored = [d for d in detections if d.get("id") not in filtered_labels]
+        censored = postprocess(outputs, resize_factor, pad_left, pad_top, min_score, filtered_labels)
         mask = np.zeros(image.shape[:2], dtype=np.float32)
     
         for d in censored:        
