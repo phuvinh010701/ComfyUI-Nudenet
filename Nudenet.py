@@ -317,7 +317,7 @@ class NudenetModelLoader:
         from onnxruntime.capi import _pybind_state as C
 
         self.session = onnxruntime.InferenceSession(
-            os.path.join(current_paths[0], model), providers=C.get_available_providers()
+            folder_paths.get_full_path("Nudenet", model), providers=C.get_available_providers()
         )
         model_inputs = self.session.get_inputs()
         self.input_width = model_inputs[0].shape[2]
