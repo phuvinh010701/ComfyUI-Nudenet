@@ -122,7 +122,8 @@ def postprocess(output, resize_factor, pad_left, pad_top, min_score):
             class_ids.append(class_id)
             scores.append(max_score)
             boxes.append([left, top, width, height])
-    indices = cv2.dnn.NMSBoxes(boxes, scores, 0.25, 0.45)
+    # scores are already filtered by min_score above
+    indices = cv2.dnn.NMSBoxes(boxes, scores, 0.0, 0.45)
     return [
         {
             "id": class_ids[i],
