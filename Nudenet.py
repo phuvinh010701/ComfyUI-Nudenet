@@ -113,9 +113,12 @@ def postprocess(output, resize_factor, pad_left, pad_top, min_score):
             x, y, w, h = outputs[i][0], outputs[i][1], outputs[i][2], outputs[i][3]
             left = int(round((x - w * 0.5 - pad_left) * resize_factor))
             top = int(round((y - h * 0.5 - pad_top) * resize_factor))
-            width = int(round(w * resize_factor)) + min(left, 0)
-            height = int(round(h * resize_factor)) + min(top, 0)
+            right = left + int(round(w * resize_factor))
+            bottom = top + int(round(h * resize_factor))
             left, top = max(left, 0), max(top, 0)
+            width, height = right - left, bottom - top
+            if width <= 0 or height <= 0:
+                continue
             class_ids.append(class_id)
             scores.append(max_score)
             boxes.append([left, top, width, height])
@@ -174,17 +177,15 @@ def nudenet_execute(
         censored = [d for d in detections if d.get("id") not in filtered_labels]
         mask = np.zeros(image.shape[:2], dtype=np.float32)
     
-        if block_count_scaling == "fixed":
-            scaled_blocks = blocks
-        
         for d in censored:        
             box = d["box"]
             x, y, w, h = box[0], box[1], box[2], box[3]
             mask[max(y, 0) : y + h, max(x, 0) : x + w] = 1.0
             area = image[y : y + h, x : x + w]
             
-            if block_count_scaling != "fixed":
-                d_pct = max(h / image.shape[:2][0], w / image.shape[:2][1])
+            scaled_blocks = blocks
+            if block_count_scaling != "fixed" and censor_method == "pixelate":
+                d_pct = min(1.0, max(h / image.shape[:2][0], w / image.shape[:2][1]))
                 if block_count_scaling == "fewer_when_large":
                     scaled_blocks = int(blocks + d_pct * (1 - blocks)) 
                 else: # elif block_count_scaling == "fewer_when_small"
