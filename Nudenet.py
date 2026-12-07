@@ -60,7 +60,7 @@ def read_image(img, target_size=320):
     assert isinstance(img, np.ndarray)
 
     img_height, img_width = img.shape[:2]
-    img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+    img = img[:, :, :3]  # ComfyUI images are already RGB, which the model expects
     aspect = img_width / img_height
 
     if img_height > img_width:
@@ -99,8 +99,10 @@ def read_image(img, target_size=320):
     return image_data, resize_factor, pad_left, pad_top
 
 
-def postprocess(output, resize_factor, pad_left, pad_top, min_score):
-    outputs = np.transpose(np.squeeze(output[0]))
+def postprocess(output, resize_factor, pad_left, pad_top, min_score, filtered_labels):
+    outputs = np.transpose(np.squeeze(output[0])).copy()
+    # erase switched-off labels first, so they cannot hide or suppress a censored one
+    outputs[:, [4 + i for i in filtered_labels]] = -1
     rows = outputs.shape[0]
     boxes = []
     scores = []
@@ -113,13 +115,17 @@ def postprocess(output, resize_factor, pad_left, pad_top, min_score):
             x, y, w, h = outputs[i][0], outputs[i][1], outputs[i][2], outputs[i][3]
             left = int(round((x - w * 0.5 - pad_left) * resize_factor))
             top = int(round((y - h * 0.5 - pad_top) * resize_factor))
-            width = int(round(w * resize_factor)) + min(left, 0)
-            height = int(round(h * resize_factor)) + min(top, 0)
+            right = left + int(round(w * resize_factor))
+            bottom = top + int(round(h * resize_factor))
             left, top = max(left, 0), max(top, 0)
+            width, height = right - left, bottom - top
+            if width <= 0 or height <= 0:
+                continue
             class_ids.append(class_id)
             scores.append(max_score)
             boxes.append([left, top, width, height])
-    indices = cv2.dnn.NMSBoxes(boxes, scores, 0.25, 0.45)
+    # scores are already filtered by min_score above
+    indices = cv2.dnn.NMSBoxes(boxes, scores, 0.0, 0.45)
     return [
         {
             "id": class_ids[i],
@@ -159,7 +165,7 @@ def nudenet_execute(
         assert overlay_image.dim() == 4, "overlay_image must be a 4D tensor"
 
         overlay_image = overlay_image[0].cpu().numpy()
-        alpha_mask = alpha_mask.reshape((alpha_mask.shape[-2], alpha_mask.shape[-1])).cpu().numpy()
+        alpha_mask = alpha_mask.reshape((-1, *alpha_mask.shape[-2:]))[0].cpu().numpy()
 
     
     for i in range(batch_size):
@@ -170,21 +176,20 @@ def nudenet_execute(
         outputs = nudenet_model["session"].run(
             None, {nudenet_model["input_name"]: preprocessed_image}
         )
-        detections = postprocess(outputs, resize_factor, pad_left, pad_top, min_score)
-        censored = [d for d in detections if d.get("id") not in filtered_labels]
+        censored = postprocess(outputs, resize_factor, pad_left, pad_top, min_score, filtered_labels)
         mask = np.zeros(image.shape[:2], dtype=np.float32)
     
-        if block_count_scaling == "fixed":
-            scaled_blocks = blocks
-        
         for d in censored:        
             box = d["box"]
             x, y, w, h = box[0], box[1], box[2], box[3]
             mask[max(y, 0) : y + h, max(x, 0) : x + w] = 1.0
             area = image[y : y + h, x : x + w]
+            if area.size == 0:  # box starts past the right or bottom edge
+                continue
             
-            if block_count_scaling != "fixed":
-                d_pct = max(h / image.shape[:2][0], w / image.shape[:2][1])
+            scaled_blocks = blocks
+            if block_count_scaling != "fixed" and censor_method == "pixelate":
+                d_pct = min(1.0, max(h / image.shape[:2][0], w / image.shape[:2][1]))
                 if block_count_scaling == "fewer_when_large":
                     scaled_blocks = int(blocks + d_pct * (1 - blocks)) 
                 else: # elif block_count_scaling == "fewer_when_small"
@@ -313,7 +318,7 @@ class NudenetModelLoader:
         from onnxruntime.capi import _pybind_state as C
 
         self.session = onnxruntime.InferenceSession(
-            os.path.join(current_paths[0], model), providers=C.get_available_providers()
+            folder_paths.get_full_path("Nudenet", model), providers=C.get_available_providers()
         )
         model_inputs = self.session.get_inputs()
         self.input_width = model_inputs[0].shape[2]
