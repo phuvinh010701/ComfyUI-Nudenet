@@ -60,7 +60,7 @@ def read_image(img, target_size=320):
     assert isinstance(img, np.ndarray)
 
     img_height, img_width = img.shape[:2]
-    img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+    img = img[:, :, :3]  # ComfyUI images are already RGB, which the model expects
     aspect = img_width / img_height
 
     if img_height > img_width:
