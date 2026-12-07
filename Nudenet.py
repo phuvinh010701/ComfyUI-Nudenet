@@ -100,7 +100,9 @@ def read_image(img, target_size=320):
 
 
 def postprocess(output, resize_factor, pad_left, pad_top, min_score, filtered_labels):
-    outputs = np.transpose(np.squeeze(output[0]))
+    outputs = np.transpose(np.squeeze(output[0])).copy()
+    # erase switched-off labels first, so they cannot hide or suppress a censored one
+    outputs[:, [4 + i for i in filtered_labels]] = -1
     rows = outputs.shape[0]
     boxes = []
     scores = []
@@ -108,9 +110,8 @@ def postprocess(output, resize_factor, pad_left, pad_top, min_score, filtered_la
     for i in range(rows):
         classes_scores = outputs[i][4:]
         max_score = np.amax(classes_scores)
-        class_id = np.argmax(classes_scores)
-        # drop switched-off labels before NMS, so they cannot suppress an overlapping censored box
-        if max_score >= min_score and class_id not in filtered_labels:
+        if max_score >= min_score:
+            class_id = np.argmax(classes_scores)
             x, y, w, h = outputs[i][0], outputs[i][1], outputs[i][2], outputs[i][3]
             left = int(round((x - w * 0.5 - pad_left) * resize_factor))
             top = int(round((y - h * 0.5 - pad_top) * resize_factor))
